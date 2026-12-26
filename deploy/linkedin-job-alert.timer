@@ -1,0 +1,12 @@
+# Every 2 hours from 07:00 to 23:00; nothing between midnight and 7 am.
+[Unit]
+Description=LinkedIn job alerts every 2 hours, 07:00-23:00
+
+[Timer]
+OnCalendar=*-*-* 07,09,11,13,15,17,19,21,23:00:00
+RandomizedDelaySec=3min
+# If the laptop was asleep at a run time, skip it rather than catching up (no 3 am runs).
+Persistent=false
+
+[Install]
+WantedBy=timers.target

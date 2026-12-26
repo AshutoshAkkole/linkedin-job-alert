@@ -1,0 +1,39 @@
+# Copy to config.yaml.
+
+scan:
+  interval_minutes: 30          # how often `npm start` scans LinkedIn
+  posted_within_hours: 24       # LinkedIn "date posted" filter; jobs already seen are never re-sent
+  max_results_per_search: 30    # newest first
+  max_jobs_per_scan: 40         # job pages read + scored per scan; the rest wait for the next scan
+  request_delay_ms: [3000, 6000] # random pause between LinkedIn requests (be polite, avoid rate limits)
+
+match:
+  min_score: 70                 # 0-100: jobs at or above this are sent to Telegram
+  hot_score: 85                 # 🔥 marker, and these always get their own message
+  experience_tolerance_years: 2 # being this many years short of a stated minimum is not a blocker
+  default_resume: java          # resume for generic roles that don't name a stack
+  parallel: 4                   # LLM scoring calls at once
+
+filters:
+  exclude_companies: [Your Current Employer]
+  include_title_keywords: [software, backend, full stack, developer]  # title must contain one (empty = any)
+  exclude_title_keywords: [staff, principal, lead, manager, director, architect, intern]
+
+telegram:
+  max_single_alerts_per_scan: 8 # the best N get their own message; the rest go in one summary message
+
+llm:
+  backend: cli      # cli = your Claude Code login via `claude -p`; api = ANTHROPIC_API_KEY
+  model: haiku
+  effort: low
+
+# Generic search: every keyword is searched in every location.
+# Keep titles broad: Claude scores each job against all your resumes and picks the best one.
+search:
+  keywords: [Software Engineer, Backend Engineer, Full Stack Engineer]
+  locations: [India]
+  experience_levels: [associate, mid_senior]   # internship | entry | associate | mid_senior | director
+  work_modes: []                               # empty = any; or onsite | remote | hybrid
+
+# Extra one-off searches (optional), each with its own settings and an optional `resume` hint.
+searches: []

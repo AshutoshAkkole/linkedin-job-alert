@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LinkedIn job alert architecture</title>
+<meta name="claude:search" content="An animated architecture explainer for a job alert bot that scans LinkedIn's public job pages every 30 minutes, filters and scores new postings against resume variants with Claude Haiku, and sends good matches to Telegram. Job cards travel through a pipeline diagram step by step, with play, pause and step controls. Also called a system diagram, data flow animation or pipeline walkthrough.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3eee9);--mute:light-dark(#5d5d5a,#a89f98);--plane:light-dark(#efefec,#221a16);--line:light-dark(#d8d8d4,#3a302a);--red:light-dark(#ff4a1c,#ff6a42);--ok:light-dark(#0a7a46,#4ccf8c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:22ch}
+h2{font-size:clamp(28px,3.4vw,38px);margin-bottom:18px}
+.lede{max-width:66ch;color:var(--mute);margin:14px 0 0;font-size:17px}
+.scroll{overflow-x:auto}
+.stage{margin-top:24px;background:var(--plane);border-radius:14px;padding:12px 8px}
+svg.pipe{display:block;width:100%;min-width:820px;height:auto;color:var(--ink)}
+.node rect.box{fill:var(--bg);stroke:var(--line);stroke-width:2;transition:stroke .3s,fill .3s}
+.node.on rect.box{stroke:var(--red);stroke-width:3}
+.node text{fill:currentColor;font:600 13px "Instrument Sans",sans-serif}
+.node text.sub{font-weight:400;fill:var(--mute);font-size:11.5px}
+.edge{stroke:var(--line);stroke-width:2.5;fill:none;transition:stroke .3s}
+.edge.on{stroke:var(--red);stroke-dasharray:7 6;animation:flow .7s linear infinite}
+.elabel{fill:var(--mute);font:12px "Instrument Sans",sans-serif;transition:fill .3s}
+.elabel.on{fill:var(--red);font-weight:600}
+.dash{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:4 4;fill:none}
+@keyframes flow{to{stroke-dashoffset:-13}}
+.tok{transition:transform .9s cubic-bezier(.5,0,.2,1),opacity .6s}
+.tok rect{fill:var(--bg);stroke:currentColor;stroke-width:1.5}
+.tok line{stroke:var(--mute);stroke-width:1.5}
+.tok text{font:700 11px "Instrument Sans",sans-serif;fill:var(--red);opacity:0;transition:opacity .4s}
+.tok.scored text{opacity:1}
+.tok.good rect{stroke:var(--ok);stroke-width:2.5}
+.tok.out rect{stroke:var(--mute);stroke-dasharray:3 2}
+.tok.out text{fill:var(--mute)}
+.msg{opacity:0;transition:opacity .5s,transform .5s;transform:translateY(8px)}
+.msg.show{opacity:1;transform:none}
+.msg rect{fill:var(--plane);stroke:var(--line)}
+.msg text{font:11px "Instrument Sans",sans-serif;fill:currentColor}
+.msg text.s{font-weight:700;fill:var(--red)}
+.hand{transform-origin:70px 210px;transition:transform 1.2s ease}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 28px;align-items:start;margin-top:22px}
+.panel h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-size:28px;line-height:1.05;margin:0 0 8px}
+.panel p{margin:0;max-width:68ch}
+.panel ul{margin:10px 0 0;padding-left:20px;max-width:68ch}
+.panel li{margin:3px 0}
+.panel code{background:var(--plane);padding:1px 5px;border-radius:4px;font-size:14px}
+.ctrl{display:flex;gap:8px}
+button{font:600 15px "Instrument Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+.steps button{border:1px solid var(--line);font-weight:400;font-size:14px;min-height:40px;padding:0 12px}
+.steps button[aria-current=step]{border:2px solid var(--red);color:var(--red);font-weight:600}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:24px;border-top:2px solid var(--ink);padding-top:20px}
+.fig b{display:block;font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-size:56px;line-height:1}
+.fig b.r{color:var(--red)}
+.fig span{color:var(--mute);font-size:15px}
+.note{color:var(--mute);font-size:14px;margin-top:14px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td code{font-size:14px;white-space:nowrap}
+.dark{background:var(--ink);color:var(--bg)}
+.dark .lede{color:inherit;opacity:.8}
+.never{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:20px 32px}
+.never p{margin:0}.never b{display:block;font-size:18px}
+@media(max-width:700px){.panel{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.tok,.msg,.hand,.node rect.box,.edge{transition:none}.edge.on{animation:none;stroke-dasharray:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band">
+<div class="wrap">
+<h1>Every 30 minutes, new LinkedIn jobs go in and only good matches reach Telegram</h1>
+<p class="lede">One scan cycle of <code>linkedin-job-alert</code>. Watch eight job cards move through it: some are dropped by cheap filters, some fail Claude's scoring, and the matches arrive on your phone.</p>
+
+<div class="stage scroll">
+<svg class="pipe" id="pipe" viewBox="0 0 1000 440" role="img" aria-label="Pipeline: a 30 minute timer triggers LinkedIn searches; job cards pass a filter backed by seen.json, have their job page read, are scored by Claude Haiku against five resumes from Google Drive, and jobs scoring 70 or more are sent to a Telegram bot.">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+</defs>
+
+<!-- edges -->
+<path class="edge" id="e1" d="M118 210H168" marker-end="url(#ah)"/>
+<path class="edge" id="e2" d="M292 210H338" marker-end="url(#ah)"/>
+<path class="edge" id="e3" d="M462 210H498" marker-end="url(#ah)"/>
+<path class="edge" id="e4" d="M622 210H658" marker-end="url(#ah)"/>
+<path class="edge" id="e5" d="M782 210H822" marker-end="url(#ah)"/>
+<text class="elabel" id="l1" x="143" y="196" text-anchor="middle">fires</text>
+<text class="elabel" id="l2" x="315" y="196" text-anchor="middle">cards</text>
+<text class="elabel" id="l3" x="480" y="196" text-anchor="middle">new</text>
+<text class="elabel" id="l4" x="640" y="196" text-anchor="middle">text</text>
+<text class="elabel" id="l5" x="802" y="196" text-anchor="middle">≥ 70</text>
+
+<!-- side links -->
+<path class="dash" d="M400 255V300M520 370H452M600 370H668M720 125V165"/>
+<text class="elabel" x="408" y="282">drops</text>
+<text class="elabel" x="486" y="362" text-anchor="middle">checks</text>
+<text class="elabel" x="634" y="362" text-anchor="middle">records</text>
+
+<!-- clock -->
+<g class="node" id="n0">
+<rect class="box" x="22" y="162" width="96" height="96" rx="48"/>
+<circle cx="70" cy="210" r="3.5" fill="currentColor"/>
+<line x1="70" y1="210" x2="70" y2="180" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+<line class="hand" id="hand" x1="70" y1="210" x2="92" y2="210" stroke="var(--red)" stroke-width="3" stroke-linecap="round"/>
+<text x="70" y="282" text-anchor="middle">Timer</text>
+<text class="sub" x="70" y="298" text-anchor="middle">30 min ± 10%</text>
+</g>
+
+<!-- LinkedIn -->
+<g class="node" id="n1">
+<rect class="box" x="168" y="150" width="124" height="120" rx="10"/>
+<rect x="184" y="166" width="92" height="12" rx="3" fill="var(--line)"/>
+<rect x="184" y="186" width="70" height="8" rx="2" fill="var(--line)"/>
+<rect x="184" y="200" width="80" height="8" rx="2" fill="var(--line)"/>
+<rect x="184" y="214" width="60" height="8" rx="2" fill="var(--line)"/>
+<text x="230" y="250" text-anchor="middle">LinkedIn</text>
+<text class="sub" x="230" y="264" text-anchor="middle">public job pages</text>
+<text class="sub" x="230" y="140" text-anchor="middle">broad titles, no login</text>
+</g>
+
+<!-- filter -->
+<g class="node" id="n2">
+<rect class="box" x="338" y="150" width="124" height="120" rx="10"/>
+<path d="M368 172H432L410 200V226L390 236V200Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+<text x="400" y="254" text-anchor="middle">Filter</text>
+<text class="sub" x="400" y="140" text-anchor="middle">free, no LLM</text>
+</g>
+
+<!-- reader -->
+<g class="node" id="n3">
+<rect class="box" x="498" y="150" width="124" height="120" rx="10"/>
+<rect x="530" y="164" width="60" height="70" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
+<path d="M540 180H580M540 192H580M540 204H572M540 216H578" stroke="var(--mute)" stroke-width="2"/>
+<text x="560" y="254" text-anchor="middle">Read job page</text>
+<text class="sub" x="560" y="140" text-anchor="middle">max 40 per scan</text>
+</g>
+
+<!-- scorer -->
+<g class="node" id="n4">
+<rect class="box" x="658" y="165" width="124" height="105" rx="10"/>
+<text x="720" y="205" text-anchor="middle" style="font-size:22px;font-family:'Sofia Sans Condensed',sans-serif;font-weight:800">0–100</text>
+<text x="720" y="236" text-anchor="middle">Claude Haiku</text>
+<text class="sub" x="720" y="254" text-anchor="middle">scores each job</text>
+</g>
+
+<!-- resumes -->
+<g class="node" id="n5">
+<rect class="box" x="626" y="22" width="188" height="103" rx="10"/>
+<text x="720" y="44" text-anchor="middle">Resumes from Google Drive</text>
+<g id="chips"></g>
+</g>
+
+<!-- seen.json -->
+<g class="node" id="n6">
+<rect class="box" x="520" y="340" width="80" height="60" rx="8"/>
+<ellipse cx="560" cy="356" rx="20" ry="6" fill="none" stroke="currentColor" stroke-width="1.8"/>
+<path d="M540 356V378A20 6 0 0 0 580 378V356" fill="none" stroke="currentColor" stroke-width="1.8"/>
+<text class="sub" x="560" y="418" text-anchor="middle">data/seen.json</text>
+</g>
+
+<!-- bins -->
+<g class="node" id="b1">
+<rect class="box" x="348" y="300" width="104" height="100" rx="8" style="stroke-dasharray:5 4"/>
+<text class="sub" x="400" y="418" text-anchor="middle">dropped</text>
+</g>
+<g class="node" id="b2">
+<rect class="box" x="668" y="300" width="104" height="100" rx="8" style="stroke-dasharray:5 4"/>
+<text class="sub" x="720" y="418" text-anchor="middle">score too low</text>
+</g>
+
+<!-- phone -->
+<g class="node" id="n7">
+<rect class="box" x="826" y="70" width="156" height="300" rx="22"/>
+<rect x="838" y="96" width="132" height="248" rx="6" fill="var(--plane)"/>
+<rect x="884" y="80" width="40" height="6" rx="3" fill="var(--line)"/>
+<text x="904" y="390" text-anchor="middle">Telegram bot</text>
+<text class="sub" x="904" y="405" text-anchor="middle">you tap and apply</text>
+<g id="msgs"></g>
+</g>
+
+<g id="toks"></g>
+</svg>
+</div>
+
+<div class="panel">
+<div aria-live="polite">
+<h3 id="st">Timer</h3>
+<p id="sp"></p>
+<ul id="sl"></ul>
+</div>
+<div class="ctrl">
+<button id="prev" aria-label="Previous step">Back</button>
+<button id="play" class="main">Pause</button>
+<button id="next" aria-label="Next step">Next</button>
+</div>
+</div>
+<div class="steps" id="steps"></div>
+</div>
+</section>
+
+<section class="band" style="background:var(--plane)">
+<div class="wrap">
+<h2>What the first test scans found</h2>
+<div class="figs">
+<div class="fig"><b>227</b><span>new jobs in the first scan, over 24 hours</span></div>
+<div class="fig"><b>39</b><span>dropped for free by title words (lead, staff, principal, architect, …)</span></div>
+<div class="fig"><b class="r">86</b><span>top score: Software Development Engineer II at JioStar, Java resume</span></div>
+<div class="fig"><b>~5 min</b><span>per scan, because LinkedIn rate-limits and the scanner waits it out</span></div>
+</div>
+<p class="note">From two dry runs on 21 Dec 2026, with 3 to 4 jobs scored each time and nothing sent.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Where each part lives</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Stage</th><th>File</th><th>What it does</th></tr></thead>
+<tbody id="files"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band dark">
+<div class="wrap">
+<h2>What it never does</h2>
+<div class="never">
+<p><b>Log in to LinkedIn</b>It reads the pages a logged-out visitor sees, so your account is never used.</p>
+<p><b>Apply for you</b>It only finds and alerts. You open the link and fill in the application.</p>
+<p><b>Send a job twice</b>Every job id goes into data/seen.json and is kept for 45 days.</p>
+<p><b>Trust the posting</b>Job text goes to Claude as data only, with no tools, so it can't run anything.</p>
+</div>
+</div>
+</section>
+
+<script>
+{
+const steps=[
+ {t:"Timer fires",n:["n0"],e:[1],p:"npm start runs a scan right away, then sleeps about 30 minutes (±10% so requests don't land on an exact schedule) and repeats.",l:["A lock file stops two scans from running at once.","After 3 failed scans in a row, the bot sends you a warning."]},
+ {t:"Search LinkedIn",n:["n1"],e:[2],p:"Broad role titles (Software Engineer, Backend, Full Stack, SDE) are searched in each of your locations against LinkedIn's public job search: newest first, posted in the last 24 hours, associate and mid-senior.",l:["Plain HTTP requests (fetch), no browser and no login.","3 to 6 seconds between requests. On HTTP 429 it waits 20, 40, then 60 seconds.","It stops paging a search once a whole page holds only jobs it has seen."]},
+ {t:"Filter for free",n:["n2","b1","n6"],e:[3],p:"Before spending a request or an LLM call, each card is checked against what is already known.",l:["Already in data/seen.json: skipped.","Excluded company (e.g. your current employer) or a title word like lead, staff, principal, architect, intern: dropped.","Same company and title scored in the last 14 days (a repost): dropped."]},
+ {t:"Read the job page",n:["n3"],e:[4],p:"For each survivor, the scanner fetches the job's public page and pulls out the full description, seniority, employment type, applicant count and posting age.",l:["Newest first, at most 40 jobs per scan.","Jobs over the cap stay pending and go first in the next scan."]},
+ {t:"Score against your resumes",n:["n4","n5"],e:[],p:"Claude Haiku reads the job next to your five resume variants and returns a score from 0 to 100, a one-line reason, real blockers and the best resume to use.",l:["Runs through your Claude Code login (claude -p), 4 jobs at a time.","Being up to 2 years short of the asked experience is not a blocker.","Real blockers: much more experience needed, people management, location outside India, a different discipline."]},
+ {t:"Keep only good matches",n:["n4","b2","n6"],e:[5],p:"A job goes on only if it scores 70 or more and has no real blocker. Every result, sent or not, is written to data/seen.json.",l:["85 or more is marked as hot.","In the test, a role asking for 8+ years scored 15 and was dropped."]},
+ {t:"Alert on Telegram",n:["n7"],e:[],p:"Matches are sent best first. Each message has the score, title, company, location, applicant count, the reason, any gaps, the resume to use and an Open on LinkedIn button.",l:["The best 8 get their own message, and hot ones always do.","Any others arrive together in one summary message."]},
+ {t:"Sleep and repeat",n:["n0","n6"],e:[],p:"The scan ends and the timer starts again. Next time, only jobs posted since then are new, so a quiet scan costs a few requests and no LLM calls.",l:["Run it in the background with the systemd user service in deploy/.","npm run status shows what was seen and sent in the last 24 hours."]}
+];
+
+// 8 job cards: fate and score
+const toks=[
+ {f:"ok",s:86},{f:"seen"},{f:"ok",s:80},{f:"title"},{f:"low",s:15},{f:"ok",s:72},{f:"repost"},{f:"low",s:64}
+];
+const dropped=f=>f==="seen"||f==="title"||f==="repost";
+const msgs=[{s:"86",a:"SDE II",b:"JioStar"},{s:"80",a:"Golang Developer",b:"Crescent Tech"},{s:"72",a:"Senior SDE Backend",b:"Fox Corp"}];
+const files=[
+ ["Timer, scan, lock","src/index.ts","Runs the loop, the 5 scan stages and the CLI commands"],
+ ["LinkedIn","src/linkedin.ts","Builds search URLs, parses cards and job pages, backs off on 429"],
+ ["Filter, memory","src/store.ts","data/seen.json: seen ids, reposts, pending jobs, 45-day pruning"],
+ ["Scoring","src/matcher.ts, src/llm.ts","Prompt, JSON schema, and the claude -p or API call"],
+ ["Resumes","profile.yaml, resumes/*.md","Your facts and the 5 resume texts copied from Drive"],
+ ["Alerts","src/telegram.ts","Formats messages, sends them, finds your chat id"],
+ ["Settings","config.yaml","Searches, 70 threshold, filters, interval, per-scan cap"]
+];
+
+const $=id=>document.getElementById(id);
+const svgNS="http://www.w3.org/2000/svg";
+const mk=(tag,attrs,parent)=>{const e=document.createElementNS(svgNS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent&&parent.appendChild(e);return e};
+
+// resume chips
+["java","golang","fullstack","node","forward_deployed"].forEach((r,i)=>{
+ const x=640+(i%3)*58, y=56+Math.floor(i/3)*30, w=i===4?110:52;
+ mk("rect",{x,y,width:w,height:22,rx:11,fill:"var(--plane)",stroke:"var(--line)"},$("chips"));
+ const t=mk("text",{x:x+w/2,y:y+15,"text-anchor":"middle",class:"sub"},$("chips"));t.textContent=r;
+});
+
+// tokens
+const tg=toks.map((k,i)=>{
+ const g=mk("g",{class:"tok"},$("toks"));
+ mk("rect",{x:-11,y:-8,width:22,height:16,rx:3},g);
+ mk("line",{x1:-6,y1:-2,x2:6,y2:-2},g);mk("line",{x1:-6,y1:3,x2:3,y2:3},g);
+ const t=mk("text",{x:0,y:-12,"text-anchor":"middle"},g);t.textContent=k.s??"";
+ return g;
+});
+
+// phone messages
+const mg=msgs.map((m,i)=>{
+ const g=mk("g",{class:"msg"},$("msgs"));
+ const y=108+i*76;
+ mk("rect",{x:846,y,width:116,height:64,rx:8},g);
+ const a=mk("text",{x:854,y:y+18,class:"s"},g);a.textContent=(i===0?"Hot · ":"")+m.s;
+ const b=mk("text",{x:854,y:y+34},g);b.textContent=m.a;
+ const c=mk("text",{x:854,y:y+50},g);c.textContent=m.b;
+ return g;
+});
+
+const at=(g,x,y,o)=>{g.style.transform=`translate(${x}px,${y}px)`;g.style.opacity=o};
+function place(step){
+ let okI=0,lowI=0,dropI=0,liveI=0;
+ toks.forEach((k,i)=>{
+  const g=tg[i];
+  g.classList.toggle("scored",step>=4&&k.s!==undefined&&!dropped(k.f));
+  g.classList.toggle("good",step>=5&&k.f==="ok");
+  g.classList.toggle("out",(step>=2&&dropped(k.f))||(step>=5&&k.f==="low"));
+  const col=i%4,row=Math.floor(i/4);
+  if(step===0){at(g,200,210,0);return}
+  if(step===1){at(g,196+col*23,232+row*22-60,1);return}
+  if(step>=7){at(g,560,370,0);return}
+  if(dropped(k.f)){const d=dropI++;at(g,374+(d%2)*52,330+Math.floor(d/2)*30,1);return}
+  const live=liveI++;
+  if(step===2){at(g,486,150+live*24,1);return}
+  if(step===3){at(g,516+live*22,292,1);return}
+  if(step===4){at(g,668+live*26,148,1);return}
+  if(k.f==="low"){const d=lowI++;at(g,700+d*34,344,1);return}
+  const o=okI++;
+  if(step===5){at(g,800,250+o*24,1);return}
+  if(step===6){at(g,904,140+o*76,0);return}
+ });
+ mg.forEach((m,i)=>m.classList.toggle("show",step===6||step===7));
+}
+
+const nodes=[...document.querySelectorAll(".node")];
+let cur=0,timer=null,turns=0;
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function show(i){
+ cur=(i+steps.length)%steps.length;
+ const s=steps[cur];
+ nodes.forEach(n=>n.classList.toggle("on",s.n.includes(n.id)));
+ for(let k=1;k<=5;k++){$("e"+k).classList.toggle("on",s.e.includes(k));$("l"+k).classList.toggle("on",s.e.includes(k))}
+ if(cur===0||cur===7)turns++;
+ $("hand").style.transform=`rotate(${turns*180}deg)`;
+ place(cur);
+ $("st").textContent=s.t;$("sp").textContent=s.p;
+ $("sl").innerHTML=s.l.map(x=>`<li>${x.replace(/(data\/seen\.json|npm start|npm run status|claude -p|deploy\/)/g,"<code>$1</code>")}</li>`).join("");
+ document.querySelectorAll("#steps button").forEach((b,k)=>{if(k===cur)b.setAttribute("aria-current","step");else b.removeAttribute("aria-current")});
+}
+function play(on){
+ clearInterval(timer);timer=null;
+ if(on)timer=setInterval(()=>show(cur+1),3400);
+ $("play").textContent=on?"Pause":"Play";
+}
+
+$("steps").innerHTML=steps.map((s,i)=>`<button type="button" data-i="${i}">${i+1}. ${s.t}</button>`).join("");
+$("steps").addEventListener("click",e=>{const b=e.target.closest("button");if(b){play(false);show(+b.dataset.i)}});
+$("prev").addEventListener("click",()=>{play(false);show(cur-1)});
+$("next").addEventListener("click",()=>{play(false);show(cur+1)});
+$("play").addEventListener("click",()=>play(!timer));
+addEventListener("keydown",e=>{if(e.key==="ArrowRight"){play(false);show(cur+1)}if(e.key==="ArrowLeft"){play(false);show(cur-1)}});
+
+$("files").innerHTML=files.map(([a,b,c])=>`<tr><td>${a}</td><td><code>${b}</code></td><td>${c}</td></tr>`).join("");
+
+show(reduce?6:0);
+play(!reduce);
+}
+</script>
+</body>
+</html>

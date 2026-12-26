@@ -1,0 +1,24 @@
+# systemd user service: runs ONE scan. The timer (linkedin-job-alert.timer) decides when.
+# Install:
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/linkedin-job-alert.service deploy/linkedin-job-alert.timer ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now linkedin-job-alert.timer
+# Next runs:  systemctl --user list-timers linkedin-job-alert.timer
+# Logs:       journalctl --user -u linkedin-job-alert -f
+# Run now:    systemctl --user start linkedin-job-alert
+# Stop:       systemctl --user disable --now linkedin-job-alert.timer
+
+[Unit]
+Description=LinkedIn job alerts to Telegram (one scan)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Dev-apps/linkedin-job-alert
+# nvm's node and the Claude Code CLI (used for scoring) are not on systemd's default PATH.
+Environment=PATH=%h/.nvm/versions/node/v22.22.1/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.nvm/versions/node/v22.22.1/bin/node node_modules/tsx/dist/cli.mjs src/index.ts scan
+# A scan normally takes ~10 min; stop a stuck one well before the next run.
+TimeoutStartSec=90min

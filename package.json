@@ -1,0 +1,26 @@
+{
+  "name": "linkedin-job-alert",
+  "version": "1.0.0",
+  "description": "Scans LinkedIn every 30 minutes, scores new jobs against your resumes and sends the good ones to Telegram",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts start",
+    "scan": "tsx src/index.ts scan",
+    "chat-id": "tsx src/index.ts chat-id",
+    "test-telegram": "tsx src/index.ts test-telegram",
+    "status": "tsx src/index.ts status",
+    "typecheck": "tsc"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "cheerio": "^1.1.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
