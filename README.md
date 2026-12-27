@@ -1,13 +1,13 @@
 # LinkedIn Job Alert
 
-Scans LinkedIn on a schedule (every 2 hours in the daytime with the included timer, or every 30 minutes with `npm start`), scores each new job against your resumes with Claude, and sends the
+Scans LinkedIn every 2 hours (not at night), scores each new job against your resumes with Claude, and sends the
 good matches to you on Telegram with a link to the job.
 
 It is the "alert" sibling of [`job_automation`](../job_automation): that project applies, this one only finds
 jobs and tells you about them.
 
 ```
-every 30 min ─► LinkedIn search (broad titles × locations, newest first, last 24h)
+every 2 hours ─► LinkedIn search (broad titles × locations, newest first, last 24h)
              ─► drop jobs already seen, excluded companies and titles (lead, staff, ...), reposts
              ─► read each new job's description
              ─► Claude Haiku scores it 0-100 against your 5 resume variants and picks the best one
@@ -60,35 +60,35 @@ cp .env.example .env
    as `TELEGRAM_CHAT_ID`.
 3. **Check the connection.** Run `npm run test-telegram`. A 👋 message should arrive.
 4. **Check the matching.** Run `npm run scan -- --dry-run --limit 5`. It scores 5 jobs and prints them without sending anything.
-5. **Start it:** `npm start`. It scans now and then every 30 minutes until you stop it.
+5. **Start it:** `npm start`. It scans now and then every 2 hours (skipping midnight to 7 am) until you stop it.
 
 Scoring uses your Claude Code login (`claude -p`, as `job_automation` does), so no API key is needed.
 Set `llm.backend: api` and `ANTHROPIC_API_KEY` to use the API instead.
 
-### Run it on a schedule in the background
+### Run it in the background
 
-A systemd timer runs one scan every 2 hours from 07:00 to 23:00 (07, 09, … 23), and none between
-midnight and 7 am. Change `OnCalendar` in `deploy/linkedin-job-alert.timer` to pick other times.
+A systemd user service starts the scanner when you log in. It scans right away, then every
+`scan.interval_minutes` (120) counted from the last scan, and never during `scan.quiet_hours`
+(00:00 to 07:00; a scan that comes due then waits until 7:00). If the laptop sleeps through a due
+scan, it runs within a minute of waking.
 
 ```bash
 mkdir -p ~/.config/systemd/user
-cp deploy/linkedin-job-alert.service deploy/linkedin-job-alert.timer ~/.config/systemd/user/
+cp deploy/linkedin-job-alert.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now linkedin-job-alert.timer
-systemctl --user list-timers linkedin-job-alert.timer   # next run
-systemctl --user start linkedin-job-alert               # run a scan now
+systemctl --user enable --now linkedin-job-alert
 journalctl --user -u linkedin-job-alert -f              # logs
-systemctl --user disable --now linkedin-job-alert.timer # stop
+systemctl --user restart linkedin-job-alert             # scan now (the 2-hour count restarts)
+systemctl --user disable --now linkedin-job-alert       # stop
 ```
 
-Runs happen while your laptop is on and you are logged in (`sudo loginctl enable-linger $USER` keeps
-them going after you log out). A run missed while the laptop sleeps is skipped, not caught up.
+It runs while you are logged in (`sudo loginctl enable-linger $USER` starts it at boot without a login).
 
 ## Commands
 
 | | |
 |---|---|
-| `npm start` | scan now, then every 30 min, and send matches to Telegram |
+| `npm start` | scan now, then every 2 hours outside quiet hours, and send matches to Telegram |
 | `npm run scan` | one scan, then exit |
 | `npm run scan -- --dry-run` | one scan that prints matches instead of sending them (uses its own seen-list) |
 | `npm run scan -- --limit 5` | score at most 5 new jobs |

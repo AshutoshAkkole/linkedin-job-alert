@@ -16,6 +16,8 @@ export interface Search {
 export interface Config {
   scan: {
     interval_minutes: number;
+    /** [from, to] hours (0-23) with no scans, e.g. [0, 7] = midnight to 7 am. */
+    quiet_hours?: [number, number];
     posted_within_hours: number;
     max_results_per_search: number;
     /** Job pages read and scored per scan; the rest wait for the next scan. Default 40. */

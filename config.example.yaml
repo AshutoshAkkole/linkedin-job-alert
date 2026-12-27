@@ -1,7 +1,8 @@
 # Copy to config.yaml.
 
 scan:
-  interval_minutes: 30          # how often `npm start` scans LinkedIn
+  interval_minutes: 120         # minutes between scans (counted from the last scan)
+  quiet_hours: [0, 7]           # no scans from 00:00 to 07:00
   posted_within_hours: 24       # LinkedIn "date posted" filter; jobs already seen are never re-sent
   max_results_per_search: 30    # newest first
   max_jobs_per_scan: 40         # job pages read + scored per scan; the rest wait for the next scan

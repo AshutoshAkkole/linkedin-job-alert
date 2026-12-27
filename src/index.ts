@@ -194,6 +194,19 @@ async function scanOnce(cfg: Config, profile: Profile, opts: { dryRun: boolean; 
 
 // ------------------------------------------------------------------ commands
 
+/** After boot or wake the network can take a moment; wait up to 5 min for Telegram to answer. */
+async function waitForNetwork() {
+  for (let i = 0; i < 30; i++) {
+    try {
+      await fetch("https://api.telegram.org", { method: "HEAD", signal: AbortSignal.timeout(5000) });
+      return;
+    } catch {
+      if (i === 0) log.info("Waiting for the network…");
+      await sleep(10_000);
+    }
+  }
+}
+
 async function main() {
   const cmd = process.argv[2];
   switch (cmd) {
@@ -208,10 +221,29 @@ async function main() {
       if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) {
         throw new Error("Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env first (see README).");
       }
-      log.info(`Watching LinkedIn every ${cfg.scan.interval_minutes} min with ${allSearches(cfg).length} searches. Ctrl+C to stop.`);
+      const [quietFrom, quietTo] = cfg.scan.quiet_hours ?? [0, 7];
+      const quiet = (d: Date) => {
+        const h = d.getHours();
+        return quietFrom <= quietTo ? h >= quietFrom && h < quietTo : h >= quietFrom || h < quietTo;
+      };
+      const hhmm = (d: Date) => d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
+      log.info(`Watching LinkedIn: a scan now, then every ${cfg.scan.interval_minutes} min, none from ${quietFrom}:00 to ${quietTo}:00. Ctrl+C to stop.`);
       let lastRateWarning = 0;
       let failures = 0;
+      let nextAt = Date.now(); // scan as soon as it starts (boot / login)
+      let waitingLogged = false;
       for (;;) {
+        // Check the wall clock once a minute instead of one long sleep: after the laptop wakes from
+        // sleep, a scan that came due while it slept starts within a minute.
+        if (Date.now() < nextAt || quiet(new Date())) {
+          if (!waitingLogged && quiet(new Date())) log.info(`Quiet hours; next scan at ${quietTo}:00`);
+          waitingLogged = true;
+          await sleep(60_000);
+          continue;
+        }
+        waitingLogged = false;
+        await waitForNetwork();
+        const started = Date.now();
         try {
           const { rateLimited } = await scanOnce(loadConfig(), profile, { dryRun: false });
           failures = 0;
@@ -225,10 +257,10 @@ async function main() {
             await sendMessage(`⚠️ Job scanner failed 3 times in a row: ${(e as Error).message.slice(0, 300)}`).catch(() => {});
           }
         }
-        // ±10% jitter so requests don't land on an exact schedule.
-        const ms = cfg.scan.interval_minutes * 60_000 * (0.9 + Math.random() * 0.2);
-        log.info(`Next scan at ${new Date(Date.now() + ms).toLocaleTimeString("en-IN", { hour12: false })}`);
-        await sleep(ms);
+        // Next scan counts from when this one started, with a few minutes of jitter.
+        nextAt = started + cfg.scan.interval_minutes * 60_000 + Math.round((Math.random() - 0.5) * 6 * 60_000);
+        const next = new Date(nextAt);
+        log.info(quiet(next) ? `Next scan at ${quietTo}:00 (after quiet hours)` : `Next scan at ${hhmm(next)}`);
       }
     }
     case "chat-id": {
@@ -255,7 +287,7 @@ async function main() {
     }
     default:
       console.log(`Usage:
-  npm start                      scan now, then every scan.interval_minutes (30) and send matches to Telegram
+  npm start                      scan now, then every scan.interval_minutes outside quiet_hours, and send matches
   npm run scan                   one scan, then exit
   npm run scan -- --dry-run      one scan, print matches instead of sending them
   npm run scan -- --limit 5      score at most 5 new jobs (for testing)
